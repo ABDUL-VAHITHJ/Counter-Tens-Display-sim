@@ -28,10 +28,7 @@ The circuit counts 0 to 15 in binary and shows the result as a decimal number (0
 - **Step the counter** one clock at a time, drag the slider, or press Auto run at 0.5×, 1× or 2× speed.
 - **LED and resistor circuit drawing** with the current path, lit and unlit LEDs, and estimated branch currents in mA.
 - **Circuit settings** for the C4 LOW and HIGH voltages, LED resistor, LED forward voltage, inverter IC and NPN base resistor.
-- **Signal path view** from counter to comparator, adder, decoder and display.
 - **Current calculation and electrical checks** for each method, plus a wiring connections list.
-- **Timing diagram** for a full 16-state cycle. Click any slot to jump there.
-- **Count sequence table** with every counter state. Click a row to load it.
 - **Quick comparison table** of the five methods.
 - **Light and dark mode**, and a print-friendly layout.
 
