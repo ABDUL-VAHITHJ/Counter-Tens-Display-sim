@@ -1,5 +1,7 @@
 # 🔢 Counter Tens Display Sim
 
+**▶️ [Open the live simulator](https://abdul-vahithj.github.io/Counter-Tens-Display-sim/)**, no download needed.
+
 An interactive, single-page simulator for a classic digital electronics lab experiment: a **4-bit binary counter driving a two-digit common-anode 7-segment display**. It follows the carry from the counter all the way to the tens digit and compares five different ways to drive that digit.
 
 ## 🎯 What it shows
