@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en" data-theme="light"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Counter lab · Common-anode simulator V5</title>
+<meta name="description" content="Interactive simulator: 4-bit binary counter to a two-digit common-anode display, comparing five ways to drive the tens digit from the adder carry C4.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23152838'/%3E%3Cpath d='M5 21h5V11h6v10h6V11h5' fill='none' stroke='%23a6ecd7' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script>try{var t=localStorage.getItem('counterLabTheme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+/* ───────── Design tokens ───────── */
+:root{
+  color-scheme:light;
+  --bg:#edf1f4;--grid:#1732480a;
+  --panel:#fff;--panel-2:#f5f8fa;--panel-3:#e8eef2;
+  --line:#d4dde3;--line-strong:#b4c3cc;
+  --text:#162a39;--muted:#506576;--faint:#768a99;
+  --accent:#0f7b67;--accent-soft:#dff1eb;--accent-ink:#0b5646;
+  --blue:#1a617e;
+  --ok-bg:#e4f3ec;--ok-line:#a5cdb9;--ok-edge:#2f7d5c;--ok-ink:#1f5a41;
+  --warn-bg:#fff6e5;--warn-line:#e3c182;--warn-edge:#b7791f;--warn-ink:#6b4a17;
+  --bad-bg:#fdeeea;--bad-line:#e0a597;--bad-edge:#b84a37;--bad-ink:#7d2f24;
+  --shadow:0 1px 2px #12263508,0 8px 26px #12263510;
+  --radius:14px;
+  --mono:"Cascadia Mono",Consolas,ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --sans:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  /* Instrument palette (always dark, like a bench scope) */
+  --i-bg:#0f1b27;--i-line:#2a4152;--i-text:#edf3fa;--i-muted:#b4c5d3;
+  --green:#55e3a5;--red:#ff545c;--amber:#ffd17c;
+}
+[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#0a1219;--grid:#ffffff07;
+  --panel:#111d28;--panel-2:#152331;--panel-3:#1c2e3e;
+  --line:#23384a;--line-strong:#36536b;
+  --text:#e3ecf4;--muted:#9fb3c4;--faint:#7a8fa2;
+  --accent:#4fd6a4;--accent-soft:#143a31;--accent-ink:#b4f3da;
+  --blue:#7dbbe8;
+  --ok-bg:#122f29;--ok-line:#2c6650;--ok-edge:#4fd6a4;--ok-ink:#bdeed8;
+  --warn-bg:#2d2412;--warn-line:#6a5320;--warn-edge:#e3a93b;--warn-ink:#f5dca6;
+  --bad-bg:#331a19;--bad-line:#7a3a33;--bad-edge:#ff6b5f;--bad-ink:#ffcbc3;
+  --shadow:0 1px 2px #0006,0 10px 30px #0005;
+}
+
+/* ───────── Base ───────── */
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:68px}
+body{margin:0;color:var(--text);font:15px/1.55 var(--sans);-webkit-font-smoothing:antialiased;
+  background-color:var(--bg);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:26px 26px;transition:background-color .25s,color .25s}
+h1,h2,h3{color:var(--text)}
+h2{font-size:19px;letter-spacing:-.02em;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+h3{font-size:16px;margin:15px 0 8px}
+p{margin:8px 0;max-width:95ch}
+a{color:var(--blue)}
+.muted,small{color:var(--muted)}
+.hide{display:none!important}
+.wrap,main{max-width:1392px;margin:auto;padding-inline:clamp(14px,3vw,46px)}
+main{padding-bottom:40px}
+button,select,input{font:inherit}
+button{cursor:pointer}
+kbd{font:600 11.5px/1 var(--mono);padding:3px 6px;border-radius:5px;border:1px solid var(--line-strong);border-bottom-width:2px;background:var(--panel);color:var(--text)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible,tr:focus-visible,.svgwrap:focus-visible,svg:focus-visible{outline:3px solid #309bc7;outline-offset:2px}
+.ico{flex:none;width:30px;height:30px;border-radius:9px;background:var(--accent-soft);color:var(--accent-ink);display:grid;place-content:center}
+.ico svg,.tool svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ───────── Masthead ───────── */
+.mast{position:sticky;top:0;z-index:30;background:#122332f2;backdrop-filter:saturate(1.4) blur(10px);color:#c1cfd7;font-size:13px;border-bottom:1px solid #ffffff14}
+.mast .wrap{display:flex;gap:12px;align-items:center;height:52px}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;white-space:nowrap}
+.brand strong{font-weight:650}
+.pulse{background:#a6ecd7;color:#153c35;width:26px;height:26px;border-radius:6px;display:grid;place-content:center;font:bold 24px/1 monospace}
+.divider{color:#6f8494}
+.crumb{white-space:nowrap}
+.mast nav{display:flex;gap:2px;margin-left:14px;overflow-x:auto;scrollbar-width:none}
+.mast nav::-webkit-scrollbar{display:none}
+.mast nav a{color:#b3c4cf;text-decoration:none;padding:6px 10px;border-radius:7px;white-space:nowrap;transition:background .15s,color .15s}
+.mast nav a:hover{background:#ffffff12;color:#fff}
+.mast nav a.current{background:#a6ecd71f;color:#a6ecd7}
+.mast-tools{margin-left:auto;display:flex;gap:8px;align-items:center}
+.edition{font-size:12px;color:#8ea2b1;white-space:nowrap}
+.tool{display:inline-flex;align-items:center;gap:6px;background:#ffffff0d;border:1px solid #ffffff26;color:#dbe6ee;border-radius:7px;padding:5px 10px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.tool:hover{background:#ffffff1c;border-color:#a6ecd7}
+.i-sun{display:none}[data-theme=dark] .i-sun{display:block}[data-theme=dark] .i-moon{display:none}
+
+/* ───────── Hero ───────── */
+.hero{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(290px,1fr);gap:30px;align-items:end;padding:34px 0 24px}
+.eyebrow{font:700 12px/1.2 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--accent);display:flex;align-items:center;gap:8px}
+.eyebrow:before{content:"";width:18px;height:2px;background:currentColor;border-radius:2px}
+h1{font-size:clamp(28px,3.4vw,46px);font-weight:700;letter-spacing:-.04em;line-height:1.08;margin:12px 0 10px}
+.lede{font-size:17px;max-width:62ch;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:18px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:4px 11px 4px 4px;border:1px solid var(--line);background:var(--panel);border-radius:999px;font-size:12.5px;color:var(--muted);box-shadow:0 1px 2px #12263508}
+.chip b{font:650 11.5px/1.5 var(--mono);background:var(--panel-3);color:var(--text);padding:1px 8px;border-radius:999px}
+.steps{list-style:none;margin:0;padding:16px 18px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);display:grid;gap:11px;counter-reset:s}
+.steps li{display:flex;gap:11px;align-items:flex-start;font-size:13.5px;line-height:1.45;color:var(--muted);counter-increment:s}
+.steps li:before{content:counter(s);flex:none;width:23px;height:23px;border-radius:50%;background:var(--accent-soft);color:var(--accent-ink);display:grid;place-content:center;font:700 12px var(--mono)}
+.steps b{color:var(--text);font-weight:620;display:block}
+
+/* ───────── Method tabs ───────── */
+.section-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 10px}
+.section-head h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.11em;color:var(--muted);margin:0;font-weight:700}
+.section-head small{color:var(--faint);font-size:12.5px}
+.tab{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.tab button{position:relative;text-align:left;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:11px;row-gap:1px;align-items:center;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:11px 13px;font-size:14px;font-weight:620;line-height:1.25;box-shadow:0 1px 2px #12263508;transition:border-color .15s,box-shadow .15s,transform .15s,background .15s}
+.tab button small{grid-row:span 2;font:700 12.5px/1 var(--mono);background:var(--panel-3);color:var(--muted);padding:8px 7px;border-radius:8px;transition:background .15s,color .15s}
+.tab button em{font-style:normal;font-weight:500;font-size:12px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab button:hover{border-color:var(--line-strong);transform:translateY(-1px);box-shadow:var(--shadow)}
+.tab button.active{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 -3px var(--accent)}
+.tab button.active small{background:var(--accent);color:var(--panel)}
+.tab button.active em{color:var(--accent-ink)}
+
+/* ───────── Instrument ───────── */
+.instrument{--text:var(--i-text);--muted:var(--i-muted);color-scheme:dark;background:var(--i-bg);color:var(--i-text);border:1px solid #23394b;border-radius:18px;overflow:hidden;box-shadow:0 2px 4px #0b1a2620,0 18px 44px #0b1a2638}
+.instrument-title{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--i-line);background:linear-gradient(180deg,#1e3448,#182b3b)}
+.instrument-title>div{display:flex;align-items:center;gap:12px;min-width:0}
+.instrument-title h2{margin:0;font-size:18px;color:#fff}
+.method-id{font:700 12.5px/1 var(--mono);background:#55e3a51f;color:#9ff0cf;border:1px solid #55e3a555;padding:6px 8px;border-radius:6px}
+.title-right{display:flex;align-items:center;gap:8px}
+.supply,.c4pill{font:12px var(--mono);color:#cfe0e8;display:inline-flex;align-items:center;gap:8px;padding:5px 11px;border:1px solid var(--i-line);border-radius:999px;background:#0c1720;white-space:nowrap}
+.supply:before{content:"";width:7px;height:7px;border-radius:50%;background:#55e3a5;box-shadow:0 0 0 3px #55e3a52a,0 0 8px #55e3a5}
+.c4pill b{color:#9ff0cf}.c4pill.hi b{color:#ffd17c}
+.viewport{display:grid;grid-template-columns:clamp(212px,19vw,250px) minmax(0,1fr)}
+.console{display:grid;align-content:start;gap:18px;padding:18px;border-right:1px solid var(--i-line);background:linear-gradient(180deg,#162a3b,#122230)}
+.console-label,.clock label{display:block;color:#c3d1dc;font:650 11px/1.3 var(--sans);letter-spacing:.08em;text-transform:uppercase}
+.digits{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:8px;padding:12px 10px;background:#070d13;border:1px solid #24394a;border-radius:11px;box-shadow:inset 0 2px 12px #000c}
+.digit{width:62px;height:96px;background:#0b1118;border:1px solid #1b2834;border-radius:7px}
+.digit line{stroke:#2a2228;stroke-width:6;stroke-linecap:round;transition:stroke .15s}
+.digit line.on{stroke:#ff5059;filter:drop-shadow(0 0 4px #ff5059aa)}
+.qbits{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:10px;padding:8px 6px;border:1px solid #24394a;border-radius:10px;background:#0e1a25}
+.qbit{display:grid;justify-items:center;gap:4px;font:600 10.5px/1 var(--mono);color:#8fa5b6}
+.qbit em{font-style:normal}
+.qbit i{width:13px;height:13px;border-radius:50%;background:#26343f;border:1px solid #3a4c5a;transition:background .15s,box-shadow .15s}
+.qbit.on i{background:#55e3a5;border-color:#a8f3d3;box-shadow:0 0 9px #55e3a5bb}
+.qbit b{font:700 12px/1 var(--mono);color:#e7f9f2}
+.clock label{display:flex;gap:5px;align-items:baseline}
+.clock label b{margin-left:auto;font:700 16px/1 var(--mono);color:#fff;letter-spacing:0}
+.range{position:relative;padding-bottom:16px}
+.clock input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:24px;margin:6px 0 0;background:transparent;accent-color:#55e3a5;--pct:0%}
+.clock input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#55e3a5 var(--pct),#2b3f50 var(--pct))}
+.clock input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:#effff8;border:3px solid #55e3a5;box-shadow:0 0 0 4px #55e3a526}
+.clock input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#2b3f50}
+.clock input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:#55e3a5}
+.clock input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#effff8;border:3px solid #55e3a5}
+.ticks{position:absolute;left:0;right:0;bottom:0;height:14px;font:10.5px/1 var(--mono);color:#8296a6}
+.ticks span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.ticks .t0{left:9px}.ticks .t10{left:calc(9px + (100% - 18px) * .6667);color:#ffd17c}.ticks .t15{left:calc(100% - 9px)}
+.ticks .t10:before{content:"";position:absolute;left:50%;top:-5px;width:1px;height:4px;background:#ffd17c}
+.clockkeys,.switch,.speed{display:flex;align-items:center;gap:5px}
+.clockkeys{margin-top:4px}
+.clockkeys button,.switch button,.speed button{flex:1;white-space:nowrap}
+.instrument button{font:600 13px/1.3 var(--sans);padding:7px 9px;color:#e5edf4;background:#22384a;border:1px solid #3e566a;border-radius:8px;transition:background .15s,border-color .15s,color .15s}
+.instrument button:hover{border-color:#55e3a5;background:#28414f}
+.instrument button.active{background:#1f5446;color:#c6fbe4;border-color:#55e3a5}
+.instrument .primary{width:100%;margin-top:8px;padding:9px;background:#a2e7ce;color:#123a31;border-color:#a2e7ce;font-weight:700}
+.instrument .primary:hover{background:#bdf2de;color:#123a31}
+.instrument .primary[aria-pressed=true]{background:#ffd17c;border-color:#ffd17c;color:#3b2a08}
+.speed{margin-top:8px;font:600 11px var(--sans);color:#a9bccb;letter-spacing:.04em}
+.speed span{flex:none;margin-right:2px;text-transform:uppercase}
+.speed button{padding:4px 6px;font-size:12px}
+.switch{margin-top:6px}
+.switch #high.active{background:#54400f;border-color:#ffd17c;color:#ffe6b3}
+.scope{background:radial-gradient(ellipse at 60% 40%,#14283b,#0d1924 72%);min-width:0;display:flex;flex-direction:column;justify-content:center}
+.scope-head,.scope-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 16px;font-size:12px;color:#c5d6e1}
+.scope-head{font-weight:650;border-bottom:1px solid #20364a}
+.scope-head .sh-left{display:flex;align-items:center;gap:8px}
+.scope-head .sh-left:before{content:"";width:8px;height:8px;border-radius:2px;background:#55e3a5;box-shadow:0 0 8px #55e3a5}
+.scope-head button{padding:4px 11px;font-size:12px}
+.scope-foot{color:#acbdcb;border-top:1px solid #20364a;font-size:11.5px;flex-wrap:wrap}
+.legend{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.legend>span{display:inline-flex;align-items:center;gap:6px}
+.line{display:inline-block;width:14px;height:3px;background:#55e3a5;border-radius:2px;box-shadow:0 0 6px #55e3a5}
+.sw{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.svgwrap{overflow:auto;background-image:radial-gradient(#ffffff0e 1px,transparent 1px);background-size:20px 20px}
+.circuit{display:block;width:100%;min-width:0;height:auto;max-height:clamp(300px,48vh,470px)}
+.svgwrap.enlarged .circuit{min-width:1040px;max-height:none}
+.circuit text{font-family:var(--sans);fill:var(--text);font-size:13px}
+.circuit .sub{fill:#b5c4d2;font-size:11px}
+.circuit .rail{stroke:var(--red);stroke-width:2.5;fill:none}
+.circuit .wire{stroke:#71849a;stroke-width:2.2;fill:none;stroke-linejoin:round}
+.circuit .live{stroke:var(--green);stroke-width:2.8;fill:none;stroke-linejoin:round;filter:drop-shadow(0 0 3px #55e3a566)}
+.circuit .box{fill:#1c2c40;stroke:#506980;stroke-width:1.4}
+.circuit .res{fill:#bb945529;stroke:#d7bd83;stroke-width:1.4}
+.circuit .dot{fill:var(--green)}
+.circuit .ground{stroke:#a8bcd0;stroke-width:1.7;fill:none}
+.circuit .flow{stroke:#acf4d5;stroke-width:2.5;fill:none;stroke-dasharray:6 7;animation:flow 1s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-26}}
+.circuit .reading{fill:#caf7e7;font:bold 13px Consolas,monospace;paint-order:stroke;stroke:#0f1c28;stroke-width:5px;stroke-linejoin:round}
+.circuit .reading.unknown{fill:#ffd17c}
+.circuit .join{fill:#ffda93;font-weight:700}
+.circuit .seg-label{font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);background:#172b3b;border-top:1px solid var(--i-line)}
+.stat{padding:12px 18px;border-right:1px solid var(--i-line);min-width:0}
+.stat:last-child{border-right:0}
+.stat small{display:block;color:#b2c3d0;font-size:12px}
+.stat b{display:block;font:650 20px/1.35 var(--mono);color:#e7f9f2;font-variant-numeric:tabular-nums}
+.stat:first-child b{color:#ffd17c}
+
+/* ───────── Electrical checks ───────── */
+#warnings{display:grid;gap:8px;margin:16px 0 0}
+#warnings:not(:empty):before{content:"Electrical checks";font:700 12.5px var(--sans);letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin:2px 0 0}
+.notice{display:flex;gap:11px;align-items:flex-start;padding:10px 14px;border-radius:10px;border:1px solid var(--warn-line);border-left:4px solid var(--warn-edge);background:var(--warn-bg);color:var(--warn-ink);font-size:14px;line-height:1.5;animation:rise .25s ease-out}
+.notice:before{content:"!";flex:none;width:20px;height:20px;margin-top:1px;border-radius:50%;display:grid;place-content:center;font:800 12px/1 var(--sans);background:var(--warn-edge);color:var(--panel)}
+.notice.ok{background:var(--ok-bg);border-color:var(--ok-line);border-left-color:var(--ok-edge);color:var(--ok-ink)}
+.notice.ok:before{content:"✓";background:var(--ok-edge)}
+.notice.bad{background:var(--bad-bg);border-color:var(--bad-line);border-left-color:var(--bad-edge);color:var(--bad-ink)}
+.notice.bad:before{content:"✕";background:var(--bad-edge)}
+@keyframes rise{from{opacity:0;transform:translateY(3px)}}
+
+/* ───────── Panels ───────── */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px 24px;margin:18px 0;box-shadow:var(--shadow)}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.panel-head h2{margin:0}
+.panel-sub{margin:6px 0 0;font-size:14px}
+.ghost{background:var(--panel);color:var(--text);border:1px solid var(--line-strong);border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.ghost:hover{border-color:var(--accent);color:var(--accent-ink)}
+.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:14px}
+.settings>div{min-width:0;background:var(--panel-2);border:1px solid var(--line);border-radius:11px;padding:11px 12px 12px;transition:border-color .15s}
+.settings>div:hover,.settings>div:focus-within{border-color:var(--line-strong)}
+.settings label{display:block;font-size:12.5px;font-weight:650;color:var(--muted);margin-bottom:6px}
+.settings select{-webkit-appearance:none;appearance:none;width:100%;max-width:100%;height:40px;padding:0 34px 0 11px;font-size:14px;color:var(--text);background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%237a8d9b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center/12px 8px;border:1px solid var(--line-strong);border-radius:8px;cursor:pointer}
+.settings select:hover{border-color:var(--accent)}
+.flowbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:16px}
+.flowbar>div{position:relative;min-width:0;background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.flowbar>div:not(:last-child):after{content:"";position:absolute;right:-17px;top:50%;width:10px;height:10px;border-top:2px solid var(--accent);border-right:2px solid var(--accent);transform:translateY(-50%) rotate(45deg)}
+.flowbar span{display:block;font-size:12.5px;font-weight:650;color:var(--muted)}
+.flowbar b{display:block;font:700 17px/1.45 var(--mono);color:var(--accent-ink);overflow-wrap:anywhere}
+.flowbar em{display:block;font-style:normal;font-size:12px;color:var(--faint)}
+.analysis-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}
+.analysis-grid .panel{margin:0;min-width:0}
+.formula{font:13.5px/1.85 var(--mono);background:var(--panel-2);border:1px solid var(--line);border-left:3px solid var(--accent);color:var(--text);border-radius:10px;padding:12px 15px;overflow-wrap:anywhere}
+.tablewrap{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);background:var(--panel-2);font-weight:700}
+tbody tr{transition:background .12s}
+tbody tr:hover td{background:var(--panel-2)}
+#wiring td:first-child{font-weight:620;width:42%}
+#wiring tr:last-child td{border-bottom:0}
+.cmp tbody tr,.seq tbody tr{cursor:pointer}
+.cmp tr.current td{background:var(--accent-soft)!important}
+.cmp tr.current td:first-child{box-shadow:inset 3px 0 var(--accent);font-weight:700;color:var(--accent-ink)}
+.seq{font-variant-numeric:tabular-nums}
+.seq td{padding:6px 12px;font:13px/1.5 var(--mono)}
+.seq th{white-space:nowrap}
+.seq tr[data-k="10"] td{border-top:2px dashed var(--warn-line)}
+.seq tr.current td{background:var(--accent-soft)!important;color:var(--accent-ink);font-weight:700}
+.seq tr.current td:first-child{box-shadow:inset 3px 0 var(--accent)}
+.sbit{display:inline-grid;place-content:center;width:22px;height:20px;border-radius:5px;font-weight:700;background:var(--panel-3);color:var(--muted)}
+.sbit.s1{background:#ffd17c40;color:var(--warn-edge)}
+.mini-disp{display:inline-block;background:#0b1118;color:#ff6168;font:700 13px/1.4 var(--mono);padding:0 7px;border-radius:4px;letter-spacing:.1em;text-shadow:0 0 6px #ff505999}
+.timing{background:var(--i-bg);border:1px solid #23394b;border-radius:12px;overflow:auto;margin-top:14px}
+.timing svg{display:block;width:100%;min-width:640px;height:auto;cursor:pointer}
+.timing .lbl{fill:#b4c5d3;font:600 12px var(--mono)}
+.timing .num{fill:#7f93a3;font:11px var(--mono)}
+.timing .num.cur{fill:#55e3a5;font-weight:700}
+.timing .grid{stroke:#ffffff10}
+.timing .base{stroke:#ffffff16;stroke-dasharray:2 4}
+.timing .sig{fill:none;stroke:#55e3a5;stroke-width:2;stroke-linejoin:round}
+.timing .sig.clk{stroke:#80bfff}
+.timing .sig.carry{stroke:#ffd17c}
+.timing .cursor{fill:#55e3a512;stroke:#55e3a570}
+.timing .zone{fill:#ffd17c0d}
+.timing .val{fill:#e9f1f8;font:700 13px var(--mono)}
+.timing .val.carry{fill:#ffd17c}
+.caption-row{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:10px}
+.caption-row span{display:inline-flex;align-items:center;gap:6px}
+.caption-row i{width:14px;height:3px;border-radius:2px;background:var(--c)}
+.hint{font-size:13px;color:var(--faint);margin:10px 0 0}
+footer{margin:30px 0 0;padding:18px 0 0;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+footer .keys{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+
+/* ───────── Responsive ───────── */
+@media(max-width:1100px){.hero{grid-template-columns:1fr;gap:18px;align-items:start}.steps{grid-template-columns:repeat(4,1fr)}.steps li{flex-direction:column;gap:6px}}
+@media(max-width:980px){.mast nav{display:none}.tab button em{display:none}}
+@media(max-width:840px){.tab button{padding:9px;column-gap:8px;font-size:13px}.tab button small{grid-row:auto;padding:6px 5px}.viewport{grid-template-columns:180px minmax(0,1fr)}.console{padding:12px;gap:12px}.stat{padding:9px 12px}.analysis-grid{grid-template-columns:1fr}.circuit{max-height:none}.flowbar{grid-template-columns:1fr 1fr;gap:10px}.flowbar>div:after{display:none!important}.steps{grid-template-columns:1fr 1fr}.c4pill{display:none}}
+@media(max-width:650px){
+  .wrap,main{padding-inline:10px}.crumb,.divider{display:none}.tool span{display:none}
+  .hero{padding:20px 0 12px}.lede{font-size:15px}.steps{display:none}
+  .tab{display:flex;overflow-x:auto;flex-wrap:nowrap;padding-bottom:5px;scroll-snap-type:x mandatory}
+  .tab button{flex:0 0 auto;min-width:90px;max-width:140px;font-size:12px;scroll-snap-align:start}
+  .viewport{display:block}
+  .console{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 12px;padding:10px 12px;border-right:none;border-bottom:1px solid var(--i-line)}
+  .readout{grid-row:span 2}.digit{width:38px;height:59px}.digits{gap:4px;padding:6px}
+  .qbits{margin-top:6px;padding:5px 3px}.qbit i{width:10px;height:10px}
+  .clock{display:grid;grid-template-columns:1fr auto;gap:2px 4px;min-width:0}
+  .clock label,.clock .range,.clock .speed{grid-column:span 2}.clock input{min-width:0}
+  .clock .primary{width:auto;margin:0}
+  .clockkeys button,.clock .primary,.switch button,.speed button{font-size:11px;padding:4px 5px}
+  .speed{margin-top:2px}
+  .carry{display:flex;align-items:center;gap:8px}.switch{margin:0}
+  .carry .console-label,.readout .console-label{font-size:10px}
+  .scope-head,.scope-foot{padding:5px 10px}.scope-head small{font-size:10px}.scope-foot{font-size:10px}
+  .svgwrap.enlarged .circuit{min-width:780px}
+  .stats{grid-template-columns:1fr 1fr}.stat{border-bottom:1px solid var(--i-line)}.stat:nth-child(2n){border-right:0}.stat b{font-size:16px}
+  .instrument-title{padding:9px 12px}.instrument-title h2{font-size:16px}
+  .panel{padding:16px}.settings{grid-template-columns:1fr 1fr;gap:8px}.settings select{font-size:12px}.settings label{font-size:12px}
+  .flowbar b{font-size:14px}
+}
+@media(max-width:370px){.clockkeys button,.clock .primary{padding-inline:3px}.console{gap:4px 6px}.settings{grid-template-columns:1fr}.edition{display:none}}
+@media(prefers-reduced-motion:reduce){.flow{animation:none!important}html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+@media print{
+  :root,[data-theme=dark]{--bg:#fff;--panel:#fff;--panel-2:#f5f8fa;--panel-3:#eaf0f3;--line:#d4dde3;--line-strong:#b4c3cc;--text:#162a39;--muted:#506576;--faint:#768a99;--accent:#0f7b67;--accent-soft:#dff1eb;--accent-ink:#0b5646;--ok-bg:#e4f3ec;--warn-bg:#fff6e5;--bad-bg:#fdeeea;--shadow:none}
+  body{background:#fff}.mast{position:static}.mast nav,.mast-tools,.tab,.clock,.switch,.scope-head button,.ghost,.steps{display:none!important}
+  .instrument,.timing,.mini-disp{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .viewport{display:grid}.panel{break-inside:avoid}.svgwrap{overflow:visible}.circuit{min-width:0!important}
+}
+</style>
+</head><body id="top">
+<div class="mast"><div class="wrap">
+  <a class="brand" href="#top"><span class="pulse" aria-hidden="true">∿</span><strong>Electronics lab</strong></a><span class="divider">/</span><span class="crumb">Digital circuits</span>
+  <nav aria-label="Page sections"><a href="#sim">Simulator</a><a href="#settings">Settings</a><a href="#signal">Signal path</a><a href="#analysis">Analysis</a><a href="#timing-panel">Timing</a><a href="#sequence">Sequence</a><a href="#compare">Compare</a></nav>
+  <div class="mast-tools"><span class="edition">Interactive reference · V5</span>
+    <button class="tool" id="themeToggle" aria-pressed="false" title="Switch page theme"><svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><span>Dark</span></button>
+    <button class="tool" id="printBtn" title="Print or save as PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></svg><span>Print</span></button>
+  </div>
+</div></div>
+<main>
+<header class="hero">
+  <div>
+    <div class="eyebrow">Experiment · 4-bit counter to BCD display</div>
+    <h1>Binary counter, decimal display</h1>
+    <p class="muted lede">Follow the carry from a 4-bit counter to the tens digit of a common-anode display.</p>
+    <div class="chips" aria-label="ICs used">
+      <span class="chip"><b>74LS163</b>Counter</span><span class="chip"><b>74LS85</b>Comparator</span><span class="chip"><b>74LS83A</b>Adder</span><span class="chip"><b>74LS47</b>BCD decoder</span><span class="chip"><b>CA</b>7-segment display</span>
+    </div>
+  </div>
+  <ol class="steps" aria-label="How to use">
+    <li><span><b>Choose a drive method</b>1A to 2B, or press <kbd>1</kbd>–<kbd>5</kbd>.</span></li>
+    <li><span><b>Clock the counter</b>Step with <kbd>←</kbd> <kbd>→</kbd>, drag the slider or Auto run.</span></li>
+    <li><span><b>Tune the circuit</b>C4 levels, resistors and LED forward voltage.</span></li>
+    <li><span><b>Read the results</b>Branch currents, electrical checks and wiring.</span></li>
+  </ol>
+</header>
+
+<section aria-label="Circuit method">
+  <div class="section-head"><h2>Tens-digit drive method</h2><small>Click a method or press 1–5</small></div>
+  <div class="tab" id="tabs"></div>
+</section>
+
+<section class="instrument" id="sim" aria-label="Live simulation">
+<div class="instrument-title"><div><span class="method-id" id="methodId"></span><h2 id="simTitle"></h2></div><div class="title-right"><span class="c4pill" id="c4pill"></span><span class="supply">5 V supply</span></div></div>
+<div class="viewport">
+<div class="console">
+<div class="readout"><span class="console-label">Ideal decimal display</span><div id="digits" class="digits" role="img" aria-label="00"></div><div class="qbits" id="qbits" role="group" aria-label="Counter outputs Q3 to Q0"></div></div>
+<div class="clock"><label for="count">Clock position <b id="countLabel"></b> / 15</label>
+<div class="range"><input id="count" type="range" min="0" max="15" value="0"><div class="ticks" aria-hidden="true"><span class="t0">0</span><span class="t10">10</span><span class="t15">15</span></div></div>
+<div class="clockkeys"><button id="prev" aria-label="Previous count">−1</button><button id="next">Clock +1</button><button id="reset">Reset</button></div>
+<button id="auto" class="primary" aria-pressed="false">Auto run</button>
+<div class="speed" role="group" aria-label="Auto run speed"><span>Speed</span><button data-speed="1600" aria-pressed="false">0.5×</button><button data-speed="800" class="active" aria-pressed="true">1×</button><button data-speed="400" aria-pressed="false">2×</button></div></div>
+<div class="carry"><span class="console-label">Carry output · C4</span><div class="switch"><button id="low">LOW</button><button id="high">HIGH</button></div></div>
+</div>
+<div class="scope">
+<div class="scope-head"><span class="sh-left">LED &amp; resistor circuit</span><small id="panHint" hidden>Scroll drawing sideways</small><button id="zoom" aria-pressed="false">Enlarge</button></div>
+<div class="svgwrap" tabindex="0" aria-label="Circuit drawing"><svg id="schematic" class="circuit" viewBox="0 0 900 420" role="img" aria-label="Active circuit diagram"></svg></div>
+<div class="scope-foot"><span class="legend"><span><i class="line"></i>Current path</span><span><i class="sw" style="--c:#ff545c"></i>LED lit</span><span><i class="sw" style="--c:#657284"></i>LED off</span><span><i class="sw" style="--c:#d99168"></i>Residual</span><span><i class="sw" style="--c:#bcae97"></i>Unknown</span></span><span>Branch labels show estimated mA</span></div>
+</div></div>
+<div class="stats" id="stats"></div>
+</section>
+<div id="warnings" aria-label="Electrical checks" aria-live="polite"></div>
+
+<section class="panel" id="settings">
+<div class="panel-head"><h2><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>Circuit settings</h2><button class="ghost" id="resetSettings" title="Restore the default voltages and resistor for this method">↺ Restore defaults</button></div>
+<p id="description" class="muted panel-sub"></p><div class="settings">
+<div><label for="loV">C4 LOW voltage</label><select id="loV">
+<option value="0">0 V · ideal rail</option><option value="0.1">0.1 V · illustrative</option><option value="0.25">0.25 V · typical at 4 mA</option><option value="0.35" selected>0.35 V · typical at 8 mA</option><option value="0.5">0.5 V · rated maximum at 8 mA</option><option value="1.2">1.2 V · degraded LOW example</option></select></div>
+<div><label for="hiV">C4 HIGH voltage</label><select id="hiV"><option value="1.5">1.5 V · degraded HIGH example</option><option value="2.7">2.7 V · rated minimum at −0.4 mA</option><option value="3.4" selected>3.4 V · typical at −0.4 mA</option><option value="3.5">3.5 V · illustrative</option><option value="4.5">4.5 V · illustrative</option><option value="5">5 V · ideal rail</option></select></div>
+<div><label for="r">Controlled LED resistor · each</label><select id="r"></select></div>
+<div><label for="vf">Assumed LED forward voltage</label><select id="vf"><option value="1.8">1.8 V</option><option value="2.0" selected>2.0 V</option><option value="2.2">2.2 V</option><option value="3.0">3.0 V</option></select></div>
+<div id="invWrap"><label for="ic">Inverter IC</label><select id="ic"><option value="ls">74LS04 · TTL</option><option value="hc">74HC14 · CMOS Schmitt</option><option value="cd">CD40106B · CMOS Schmitt</option><option value="hct">74HCT14 · TTL-compatible alternative</option></select></div>
+<div id="rbWrap"><label for="rb">NPN base resistor</label><select id="rb"></select></div></div>
+</section>
+
+<section class="panel" id="signal"><h2><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span>Signal path</h2><div class="flowbar"><div><span>74LS163 · count</span><b id="raw"></b><em>Outputs Q3 Q2 Q1 Q0</em></div><div><span>74LS85 · correction S</span><b id="cmp"></b><em>S = 1 when count &gt; 9</em></div><div><span>74LS83 · add 0 or 6</span><b id="sum"></b><em>B = 0 S S 0 · carry → C4</em></div><div><span>74LS47 · ones BCD</span><b id="ones"></b><em>Sum bits → ones digit</em></div></div>
+<p id="counterExplain" class="muted"></p></section>
+
+<div class="analysis-grid" id="analysis"><section class="panel"><h2><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>Current calculation</h2><div id="formula" class="formula"></div><p id="specNote" class="muted"></p><p>To measure a branch, divide the measured resistor voltage drop by its resistance. The six tens-digit LEDs are accounted for separately from the ones digit and IC supply currents.</p></section>
+<section class="panel"><h2><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 7h10v5a5 5 0 0 1-10 0zM9 3v4M15 3v4M12 17v4"/></svg></span>Wiring connections</h2><div id="wiring" class="tablewrap"></div></section></div>
+
+<section class="panel" id="timing-panel"><div class="panel-head"><h2><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 17h4V7h6v10h6V7h4"/></svg></span>Timing diagram</h2></div>
+<p class="muted panel-sub">One full 16-state cycle of the 74LS163 outputs, with the comparator flag S and adder carry C4. The shaded band marks counts 10–15, where the tens digit shows 1. Click any slot to jump the simulator there.</p>
+<div class="timing"><svg id="timing" viewBox="0 0 920 246" role="img" aria-label="Timing diagram of CLK, Q0 to Q3 and C4"></svg></div>
+<div class="caption-row"><span><i style="--c:#80bfff"></i>Clock (rising edge advances the count)</span><span><i style="--c:#55e3a5"></i>Counter outputs</span><span><i style="--c:#ffd17c"></i>S / C4 (tens digit)</span></div></section>
+
+<section class="panel" id="sequence"><h2><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M4 6h1M4 12h1M4 18h1"/></svg></span>Count sequence</h2>
+<p class="muted panel-sub">Every counter state with the comparator flag, the adder's B input and the resulting display. Click a row to load it.</p>
+<div class="tablewrap" style="margin-top:12px"><table class="seq"><thead><tr><th>Count</th><th>Q3–Q0</th><th>S</th><th>Adder B</th><th>C4 | Σ4–Σ1</th><th>Tens (C4)</th><th>Ones</th><th>Display</th></tr></thead><tbody id="seqBody"></tbody></table></div></section>
+
+<section class="panel" id="compare"><h2><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg></span>Quick comparison</h2><div class="tablewrap"><table class="cmp"><thead><tr><th>Task / method</th><th>Default series R</th><th>Current path</th><th>Practical limit</th></tr></thead><tbody id="cmpBody"><tr><td>1A · Direct</td><td>2.22 kΩ (1 kΩ + 1 kΩ + 220 Ω)</td><td>C4 (all four)</td><td>8 mA total LOW drive. Check for residual current at HIGH.</td></tr><tr><td>1B · Inverters</td><td>1 kΩ (LS04 / HC14 / HCT14); 10 kΩ (CD40106B)</td><td>Four separate gates</td><td>Input compatibility and output drive</td></tr><tr><td>1C · Buffer</td><td>1 kΩ</td><td>74LS07 open collector</td><td>40 mA at specified conditions; lab permission</td></tr><tr><td>2A · Inverter + BJT</td><td>1 kΩ</td><td>NPN collector → emitter</td><td>Base-drive sizing; choose compatible inverter</td></tr><tr><td>2B · Two BJTs</td><td>1 kΩ</td><td>Q2 collector → emitter</td><td>Q1 must switch reliably at TTL levels</td></tr></tbody></table></div>
+<p class="hint">Click a row to open that method in the simulator.</p></section>
+
+<footer><div><strong>Electronics lab</strong> · Counter experiment simulator V5. Currents are model estimates; confirm on the bench with a multimeter.</div>
+<div class="keys">Keys: <kbd>←</kbd><kbd>→</kbd> step · <kbd>Space</kbd> run/pause · <kbd>R</kbd> reset · <kbd>1</kbd>–<kbd>5</kbd> method · <kbd>Z</kbd> enlarge</div></footer>
+</main>
+<script>
+'use strict';const $=x=>document.getElementById(x);const methods=[['1A','Direct C4','No additional IC. Four cathode branches share the adder carry pin.'],['1B','Distributed inverters','One inverter flips C4; four separate inverters restore polarity and distribute the LED load.'],['1C','74LS07 buffer','Non-inverting open collector: LOW sinks, HIGH disconnects.'],['2A','Inverter + NPN','One inverter produces active-HIGH base drive; one NPN sinks all four LED branches.'],['2B','Two NPN BJTs','Q1 performs inversion and Q2 provides the low-side current sink. No extra logic IC.']];
+const tabHints=['C4 sinks all four','Five inverter gates','Open-collector sink','One NPN low-side sink','Q1 inverts, Q2 sinks'];
+const profiles={ls:{name:'74LS04',sink:8,source:.4,vol:.25,voh:2.7,r:1000,rb:10000},hc:{name:'74HC14',sink:4,source:4,vol:.15,voh:3.98,r:1000,rb:2220},cd:{name:'CD40106B',sink:.51,source:.51,vol:.4,voh:4.6,r:10000,rb:10000},hct:{name:'74HCT14',sink:4,source:4,vol:.15,voh:3.98,r:1000,rb:2220}};
+
+let count = 0, method = 0, timer = null, speedMs = 800;
+const invSel = $('ic');
+const stock = [220, 330, 1000, 10000, 100000];
+function ohms(r) { return r >= 1000 ? (r / 1000) + ' kΩ' : r + ' Ω'; }
+const resistorOptions = stock.map(r => `<option value="${r}">${ohms(r)}</option>`).join('')
+  + '<optgroup label="Series combination using stock"><option value="2220">2.22 kΩ (1 kΩ + 1 kΩ + 220 Ω)</option></optgroup>';
+$('r').innerHTML = $('rb').innerHTML = resistorOptions;
+$('tabs').innerHTML = methods.map(([id, name], m) => `<button data-m="${m}"><small>${id}</small><span>${name}</span><em>${tabHints[m]}</em></button>`).join('');
+
+// Each circuit remembers its inverter. Each circuit/inverter pairing remembers its resistors.
+const inverterChoices = methods.map(() => 'ls');
+const resistorChoices = new Map();
+function settingsKey() { return method + '/' + inverterChoices[method]; }
+function restoreResistors() {
+  const p = profiles[inverterChoices[method]];
+  const values = resistorChoices.get(settingsKey()) || [method === 0 ? 2220 : method === 1 ? p.r : 1000, p.rb];
+  $('r').value = values[0]; $('rb').value = values[1];
+}
+function selectMethod(m) {
+  method = m;
+  invSel.value = inverterChoices[m];
+  restoreResistors();
+  render();
+}
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b) selectMethod(+b.dataset.m);
+});
+invSel.onchange = () => { inverterChoices[method] = invSel.value; restoreResistors(); render(); };
+for (const id of ['r', 'rb']) $(id).onchange = () => {
+  resistorChoices.set(settingsKey(), [+$('r').value, +$('rb').value]); render();
+};
+for (const id of ['vf', 'loV', 'hiV']) $(id).onchange = render;
+function setCount(n) { count = (n + 16) % 16; render(); }
+$('count').oninput = e => setCount(+e.target.value);
+$('prev').onclick = () => setCount(count - 1);
+$('next').onclick = () => setCount(count + 1);
+$('reset').onclick = () => { stop(); setCount(0); };
+$('low').onclick = () => { stop(); setCount(Math.min(count, 9)); };
+$('high').onclick = () => { stop(); setCount(Math.max(count, 10)); };
+function stop() { clearInterval(timer); timer = null; $('auto').textContent = 'Auto run'; $('auto').setAttribute('aria-pressed','false'); }
+$('auto').onclick = () => {
+  if (timer) return stop();
+  timer = setInterval(() => setCount(count + 1), speedMs);
+  $('auto').textContent = 'Pause'; $('auto').setAttribute('aria-pressed','true');
+};
+const drawing = document.querySelector('.svgwrap');
+function zoomDrawing(enlarge) {
+  drawing.classList.toggle('enlarged', enlarge);
+  $('zoom').setAttribute('aria-pressed', String(enlarge));
+  $('zoom').textContent = enlarge ? 'Fit diagram' : 'Enlarge';
+  $('panHint').hidden = !enlarge;
+  if (enlarge) drawing.scrollLeft = Math.max(0, drawing.scrollWidth * .62 - drawing.clientWidth / 2);
+}
+$('zoom').onclick = () => zoomDrawing(!drawing.classList.contains('enlarged'));
+const phoneLayout = matchMedia('(max-width:650px)');
+phoneLayout.addEventListener('change', e => zoomDrawing(e.matches));
+zoomDrawing(phoneLayout.matches);
+
+
+function digit(d){let on=['abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg'][d],s=[[12,9,39,9],[43,14,43,39],[43,49,43,74],[12,80,39,80],[8,49,8,74],[8,14,8,39],[12,44,39,44]];return `<svg class="digit" viewBox="0 0 51 89">${s.map((a,i)=>`<line class="${on.includes('abcdefg'[i])?'on':''}" x1="${a[0]}" y1="${a[1]}" x2="${a[2]}" y2="${a[3]}"/>`).join('')}</svg>`}const bits=n=>n.toString(2).padStart(4,'0');const text=(x,y,t,cls='',anchor='middle')=>`<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}">${t}</text>`;const path=(d,cl='wire')=>`<path d="${d}" class="${cl}"/>`;const dot=(x,y,on=true)=>`<circle cx="${x}" cy="${y}" r="3" fill="${on?'#55e3a5':'#71849a'}"/>`;const box=(x,y,w,h,t,s='')=>`<rect class="box" x="${x}" y="${y}" width="${w}" height="${h}" rx="7"/>${text(x+w/2,y+h/2-(s?3:-4),t)}${s?text(x+w/2,y+h/2+14,s,'sub'):''}`;const ground=(x,y)=>path(`M${x} ${y}v10m-14 0h28m-23 6h18m-13 6h8`,'ground');function gate(x,y,l){return `<path class="box" d="M${x} ${y-13}v26l30 -13z"/><circle cx="${x+35}" cy="${y}" r="5" fill="#101b29" stroke="#a5b8cc" stroke-width="1.7"/>${text(x+15,y-19,l,'sub')}`};function resistor(x,y,vertical,r){return vertical?`<rect class="res" x="${x-7}" y="${y}" width="14" height="32" rx="2"/>${text(x+12,y+20,r,'sub','start')}`:`<rect class="res" x="${x}" y="${y-7}" width="36" height="14" rx="2"/>${text(x+18,y-12,r,'sub')}`};
+function led(x,y,label,on,r){let col=on===null?'#bcae97':on==='residual'?'#d99168':on?'#ff545c':'#657284';return path(`M${x} 37V${y}`,'rail')+`<path d="M${x-11} ${y}H${x+11}L${x} ${y+18}Z" fill="${col}"/><path d="M${x-12} ${y+20}H${x+12}M${x} ${y+20}V${y+38}" stroke="#a5b8cc" stroke-width="1.7"/><path d="M${x+10} ${y}l12 -9m-5 0h5v5m-7 7l12 -9m-5 0h5v5" fill="none" stroke="${col}" stroke-width="1.4"/>`+text(x-16,y-5,label,'seg-label')+resistor(x,y+38,true,r)}
+function bjt(x,y,name,on){let w=on?'live':'wire';return `<circle cx="${x+21}" cy="${y}" r="41" fill="#1a293b" stroke="#506980"/>`+path(`M${x} ${y-25}v50 M${x} ${y-13}l40 -27v-18 M${x} ${y+13}l40 27v12`,w)+`<path d="M${x+40} ${y+40}l-16 -4 8 -12z" fill="${on?'#55e3a5':'#71849a'}"/>`+text(x+52,y-30,'C','sub')+text(x-10,y-5,'B','sub')+text(x+52,y+43,'E','sub')+text(x-8,y+62,name+' '+(on===null?'?':on?'ON':'OFF'),'sub')}
+function schematic(c,p,r,rb,state){
+const on = state.known ? state.lowOutput : null;
+const flowing = state.each !== null && state.each > 0;
+const w = flowing ? 'live' : 'wire', rr=ohms(r),xs=[410,510,610,710],all=[...xs,790,860];let s=`<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3 0 6Z" fill="#55e3a5"/></marker></defs>`+text(620,19,'+5 V · common anode')+path('M410 37H860','rail');all.forEach((x,i)=>{s+=dot(x,37,false)+led(x,62,['a','d','e','f','b','c'][i],i>=4?true:!state.known?null:flowing&&!on?'residual':flowing,i>=4?'1 kΩ':rr);if(i>=4)s+=path(`M${x} 132V183`,'live')+ground(x,183);});s+=text(824,225,'Always ON','sub');s+=box(15,240,93,53,'74LS83A','C4 · '+state.v+' V')+text(61,232,'C4 · pin 14','sub');
+if(method===1){s+=path('M108 266H145')+gate(145,266,'G1')+path('M185 266H215V345H710');s+=text(190,250,'¬C4 = '+(state.known?1-c:'?'),'sub')+text(380,377,p.name+' · G2–G5: independent outputs','sub');xs.forEach((x,i)=>{s+=path(`M${x} 345V303`)+dot(x,345,false)+`<path d="M${x-13} 303H${x+13}L${x} 271Z" class="box"/><circle cx="${x}" cy="266" r="5" fill="#101b29" stroke="#a5b8cc" stroke-width="1.5"/>`+path(`M${x} 261V132`,w)+text(x+16,290,'G'+(i+2),'sub','start');if(flowing)s+=`<path class="flow" d="M${x} 136V249" marker-end="url(#arrow)"/>`;});s+=text(615,400,'Gate currents return through IC GND (pin 7)','sub');}
+else {xs.forEach(x=>{s+=path(`M${x} 132V184`,w)+dot(x,184,flowing);if(flowing)s+=`<path class="flow" d="M${x} 136V178" marker-end="url(#arrow)"/>`;});s+=path('M410 184H710',w);
+if(method===0){s+=path('M560 184V266H108',w)+path('M61 293V350',on?w:'wire')+ground(61,350)}
+if(method===2){s+=path('M108 266H160')+box(160,237,142,60,'74LS07','Y: '+(!state.known?'?':on?'LOW':'Hi-Z'))+text(168,226,'1A:1','sub','start')+text(290,226,'1Y:2','sub','end')+path('M302 266H560V184',w)+path('M231 297V348',w)+ground(231,348)+text(247,342,'pin 7','sub','start')+text(231,216,'pin 14 → +5 V','sub')}
+if(method===3){s+=path('M108 266H155')+gate(155,266,p.name)+path('M195 266H240')+resistor(240,266,false,ohms(rb))+path('M276 266H520',w)+bjt(520,266,'Q',on)+path('M560 208V184',w)+ground(560,318)+text(196,311,'¬C4 = '+(state.known?1-c:'?'),'sub');}
+if(method===4){s+=path('M108 266H127')+resistor(127,266,false,'8.2 kΩ')+path('M163 266H240',state.q1Base>0?'live':'wire')+bjt(240,266,'Q1',state.q1On)+ground(280,318)+path('M280 208V159',state.q1On?'live':'wire')+path('M280 159H360V227H500V266H520',state.base>0?'live':'wire')+dot(280,159,on)+path('M280 159V113',state.pull>0?'live':'wire')+resistor(280,81,true,'2.2 kΩ')+path('M280 81V49','rail')+text(280,37,'+5 V')+bjt(520,266,'Q2',on)+path('M560 208V184',w)+ground(560,318)+text(420,245,'Q1 collector / Q2 base','sub');}}
+
+// Readouts follow the same state as the animated paths and numeric panel.
+all.forEach((x,i) => {
+  const value = i < 4 ? state.each : state.fixed;
+  s += text(x,153,mA(value),'reading branch' + (value === null ? ' unknown' : ''));
+});
+if (method === 1) {
+  xs.forEach((x,i) => {
+    s += dot(x,248,flowing) + text(x,232,'G'+(i+2)+' · '+mA(state.each),'reading gate-read');
+  });
+} else {
+  s += dot(560,184,flowing) + text(572,203,'Σ '+mA(state.sum)+' · '+state.name,'reading join','start');
+}
+if (method === 3) s += text(258,288,mA(state.base),'reading');
+if (method === 4) {
+  s += text(145,288,mA(state.q1Base),'reading') + text(284,134,mA(state.pull),'reading','start');
+}
+return s;
+}
+
+function table(rows){return '<table><tbody>'+rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+'</tbody></table>'}
+function wiringRows(p,r,rb) {
+  switch(method) {
+    case 0: return [['C4 (74LS83A pin 14)','Each a, d, e, f through its own '+ohms(r)],['Rated C4 load','8 mA LOW output drive at rated conditions']];
+    case 1: return [['C4 → G1 input','Pin 1'],['G1 output','Pin 2 → pins 3, 5, 9, 11'],['a, d, e, f','One resistor each → pins 4, 6, 8, 10 respectively'],['Power','Pin 14 +5 V, pin 7 GND; unused pin 13 tied LOW, output 12 open']];
+    case 2: return [['C4 (pin 14)','74LS07 input pin 1'],['74LS07 output pin 2','Each a, d, e, f via '+ohms(r)],['74LS07 power','Pin 14 +5 V; pin 7 GND; tie unused inputs to defined levels']];
+    case 3: return [['C4','Inverter input pin 1'],['Inverter output pin 2',ohms(rb)+' → NPN base'],['NPN emitter','GND'],['NPN collector','Four separate LED resistors joined here'],['Inverter power','Pin 14 +5 V; pin 7 GND; tie unused inputs']];
+    case 4: return [['C4','8.2 kΩ → Q1 base'],['Q1 collector','2.2 kΩ pull-up to +5 V and Q2 base'],['Q1 and Q2 emitters','GND'],['Q2 collector','Each a, d, e, f via '+ohms(r)]];
+  }
+}
+const supply = 5;
+const current = (volts, ohms) => 1000 * Math.max(0, volts) / ohms;
+function mA(x) {
+  if (x === null) return 'Unknown';
+  return x.toFixed(x > 0 && x < .01 ? 3 : 2) + ' mA';
+}
+const inputChecks = {
+  ls:  { low: .8, high: 2, basis: 'LS-TTL input levels.' },
+  hc:  { low: .9, high: 3.5, basis: 'Illustrative 5 V HC14 screen. TI lists falling/rising extremes of 0.9/3.13 V at 4.5 V and 1.2/4.2 V at 6 V.' },
+  hct: { low: .5, high: 2.1, basis: 'Conservative HCT14 screen using the falling minimum at 4.5 V and rising maximum at 5.5 V.' },
+  cd:  { low: .9, high: 3.6, basis: 'CD40106B negative minimum and positive maximum trigger levels at 5 V.' }
+};
+function operatingPoint(c, p, r, rb, vf, v) {
+  const warnings = [], notes = [], control = [];
+  const warn = (level, msg) => warnings.push([level, msg]);
+  const receiver = method === 2 ? 'ls' : invSel.value;
+  let known = true, lowOutput = !c, outV = null, open = false;
+  let base = null, q1Base = null, pull = null, q1On = null;
+  const fixed = current(supply - vf, 1000);
+  if ((!c && v > .5) || (c && v < 2.7)) warn('warn', 'The selected C4 voltage is outside the DM74LS83A rated logic-output range for this state.');
+  if (method >= 1 && method <= 3) {
+    const t = inputChecks[receiver];
+    // A Schmitt input inside the transition band can depend on its previous state.
+    known = c ? v >= t.high : v <= t.low;
+    control.push(`C4 → one ${method === 2 ? '74LS07' : p.name} input. Model screen: LOW ≤ ${t.low} V, HIGH ≥ ${t.high} V. ${t.basis}`);
+    if (!known) warn('bad', `Input level unresolved. ${v} V misses the selected ${c ? 'HIGH' : 'LOW'} input screen. The driver state and controlled currents are unknown.`);
+    else if (receiver === 'cd' || receiver === 'hc') warn('warn', 'The chosen voltage passes this input screen. The adder’s rated 2.7 V HIGH alone cannot assure switching across parts.');
+    if (receiver === 'ls') control.push(c
+      ? 'C4 sources one TTL input. HIGH input-current reference: 20 µA at the specified HIGH test voltage.'
+      : `C4 sinks one TTL input. LOW input-current reference: ${method === 2 ? '0.20' : '0.40'} mA at 0.4 V.`);
+    else control.push('C4 supplies the CMOS input leakage (ideal DC estimate 0 mA). Input charging pulses are omitted.');
+  }
+  switch (method) {
+    case 0:
+      outV = v;
+      notes.push('The four controlled branches return to pin 14. The selected C4 voltage is assumed across the entire load sweep.');
+      break;
+    case 1:
+      outV = c ? p.voh : p.vol;
+      notes.push(`Each of G2–G5 uses its own ${p.name} output. The model uses ${p.vol} V LOW and ${p.voh} V HIGH. G1 drives four gate inputs.`);
+      break;
+    case 2:
+      open = !!c;
+      outV = open ? null : .4;
+      notes.push('Pin 2 uses an illustrative 0.4 V when sinking. The LS07 specifies up to 0.7 V at 40 mA. A released collector has zero leakage in this model.');
+      break;
+    case 3:
+      base = known ? current((c ? p.vol : p.voh) - .8, rb) : null;
+      open = !!c; outV = open ? null : .2;
+      control.push(`Inverter → base via ${ohms(rb)}: ${mA(base)}. Model uses ${p.vol} V LOW, ${p.voh} V HIGH and 0.8 V forward base drop.`);
+      if (base !== null && base > p.source) warn('bad', `Base demand ${mA(base)} exceeds the ${p.name} source-drive reference of ${p.source} mA. The assumed base drive and saturation are uncertain.`);
+      break;
+    case 4: {
+      q1Base = current(v - .8, 8200);
+      const q1Load = current(supply - .2, 2200);
+      q1On = v <= .5 ? false : (q1Base >= q1Load / 10 && q1Base <= .4 ? true : null);
+      known = q1On !== null;
+      open = q1On === true; lowOutput = q1On === false;
+      pull = known ? (q1On ? q1Load : current(supply - .8, 2200)) : null;
+      base = known ? (q1On ? 0 : pull) : null;
+      outV = open ? null : .2;
+      control.push(`C4 → Q1 base through 8.2 kΩ: ${mA(q1Base)} at the selected C4 voltage, assuming 0.8 V base drop. Q1 saturation target: ${mA(q1Load / 10)}. Q1 cutoff is assumed at ≤ 0.5 V.`);
+      control.push(`2.2 kΩ pull-up: ${mA(pull)}. Q2 base: ${mA(base)}. These calculations use V3’s nominal network values.`);
+      if (q1Base > .4) warn('bad', `Q1 base demand ${mA(q1Base)} exceeds the adder’s 0.40 mA HIGH source-drive reference. The chosen C4 voltage under load is uncertain.`);
+      if (!known) warn('warn','Q1 switching is unresolved under the base-drive assumptions. The collector voltage and Q2 LED currents require measurement.');
+      break;
+    }
+  }
+  const each = known ? (open ? 0 : current(supply - vf - outV, r)) : null;
+  const sum = each === null ? null : 4 * each;
+  const name = ['C4', 'G2–G5', 'LS07 pin 2', 'Q collector', 'Q2 collector'][method];
+  if (known && lowOutput && method <= 2) {
+    const limit = [8, p.sink, 40][method], load = method === 1 ? each : sum;
+    const over = load > limit, unit = method === 1 ? 'per output' : 'total';
+    warn(over ? 'bad' : 'ok', over
+      ? `Overload at ${name}. Estimated demand is ${mA(load)} ${unit} against a ${limit} mA LOW drive reference. The output voltage can rise and the actual current can change.`
+      : `${name} LOW demand is ${mA(load)} ${unit}, within the ${limit} mA drive reference at its test conditions.`);
+  }
+  if (known && c && method <= 1) {
+    warn('warn', each > 0
+      ? `Possible residual glow. The fixed voltages give ${mA(each)} per LED into a HIGH output. A sourcing HIGH specification does not characterize this current direction.`
+      : 'The selected HIGH voltage gives zero current in the fixed-drop model. Real LED brightness and output voltage depend on load.');
+  }
+  if (method >= 3) {
+    notes.push('The collector assumes 0.2 V in saturation and zero leakage in cutoff. The base-drive check uses a forced current gain of 10. Insufficient drive makes the displayed saturation demand conditional.');
+    if (known && !open) {
+      control.push(`Base target for ${mA(sum)} collector demand: ${mA(sum / 10)} (forced β = 10).`);
+      if (base < sum / 10) warn('warn', `Saturation unverified. Estimated base drive ${mA(base)} is below the ${mA(sum / 10)} target. LED labels show demand if the collector reaches 0.2 V.`);
+    }
+  }
+  return {v, known, outV, open, each, sum, fixed, name, base, q1Base, pull, q1On, lowOutput, warnings, notes, control};
+}
+
+
+function render() {
+  const c = Number(count >= 10), correction = c * 6, total = count + correction;
+  const p = profiles[invSel.value], r = +$('r').value, rb = +$('rb').value, vf = +$('vf').value;
+  const v = +$(c ? 'hiV' : 'loV').value;
+  const state = operatingPoint(c, p, r, rb, vf, v);
+  $('count').value = count; $('countLabel').textContent = count;
+  $('digits').innerHTML = digit(c) + digit(count % 10);
+  const number = String(count).padStart(2, '0');
+  $('digits').setAttribute('aria-label', number);
+  $('raw').textContent = bits(count); $('cmp').textContent = 'S = ' + c;
+  $('sum').textContent = bits(count) + ' + ' + bits(correction) + ' = ' + c + '|' + bits(total & 15);
+  $('ones').textContent = bits(total & 15);
+  $('counterExplain').textContent = `Count ${number} adds ${correction}. Carry ${c} selects the tens digit and the four sum bits encode ${total & 15} for the ones display.`;
+  for (const [id, active] of [['low', !c], ['high', !!c]]) {
+    $(id).classList.toggle('active', active); $(id).setAttribute('aria-pressed', String(active));
+  }
+  document.querySelectorAll('[data-m]').forEach(b => {
+    const active = +b.dataset.m === method;
+    b.classList.toggle('active', active); b.setAttribute('aria-pressed', String(active));
+  });
+  const [id, title, description] = methods[method];
+  $('methodId').textContent = id; $('simTitle').textContent = title;
+  $('description').textContent = description;
+  $('invWrap').classList.toggle('hide', method !== 1 && method !== 3);
+  $('rbWrap').classList.toggle('hide', method !== 3);
+  const rows = wiringRows(p, r, rb);
+  rows.push(['b, c', 'Each through its own 1 kΩ resistor to GND'], ['g, DP', 'Disconnected'], ['Common anode', '+5 V']);
+  $('wiring').innerHTML = table(rows);
+  const equation = !state.known ? 'Controlled branch demand is unresolved at this input voltage.'
+    : state.open ? 'Released collector → 0.00 mA per controlled branch (ideal cutoff).'
+    : `I = max(0, (5 − ${vf} − ${state.outV}) / ${r}) × 1000 = ${mA(state.each)}`;
+  $('formula').innerHTML = [equation,
+    `a, d, e, f together: ${mA(state.sum)}${method === 1 ? ' across four separate outputs' : ' at ' + state.name}.`,
+    `b, c to GND: (5 − ${vf}) / 1000 × 1000 = ${mA(state.fixed)} each.`, ...state.control].join('<br>');
+  $('specNote').textContent = state.notes.join(' ');
+  $('warnings').innerHTML = state.warnings.map(([cls,msg]) => `<div class="notice ${cls}">${msg}</div>`).join('');
+  $('stats').innerHTML = [
+    ['C4 · ' + (c ? 'HIGH' : 'LOW'), v + ' V'],
+    ['a, d, e, f · demand each', mA(state.each)],
+    [method === 1 ? 'Four separate outputs · sum' : state.name + ' · four branches', mA(state.sum)],
+    ['b + c · always to GND', mA(2 * state.fixed)]
+  ].map(([label,value]) => `<div class="stat"><small>${label}</small><b>${value}</b></div>`).join('');
+  $('schematic').innerHTML = schematic(c,p,r,rb,state);
+  $('schematic').setAttribute('aria-label', `${title}. C4 ${v} V. Controlled branches ${mA(state.each)} each, total ${mA(state.sum)}. Always-on branches ${mA(state.fixed)} each.`);
+  renderExtras(c, v);
+}
+
+/* ───────── V5 additions: display-only views built from the same count/method state ───────── */
+const TW = 920, TL = 74, TR = 50, TS = (TW - TL - TR) / 16, TROW = 34, TTOP = 34;
+const tSignals = [['CLK', null, 'clk'], ['Q0', k => k & 1, ''], ['Q1', k => k >> 1 & 1, ''], ['Q2', k => k >> 2 & 1, ''], ['Q3', k => k >> 3 & 1, ''], ['C4', k => +(k >= 10), 'carry']];
+function timingSVG() {
+  const H = TTOP + tSignals.length * TROW + 8;
+  let s = `<rect class="zone" x="${TL + 10 * TS}" y="${TTOP - 6}" width="${6 * TS}" height="${tSignals.length * TROW + 4}"/>`;
+  for (let k = 0; k <= 16; k++) s += `<line class="grid" x1="${TL + k * TS}" y1="${TTOP - 6}" x2="${TL + k * TS}" y2="${H - 2}"/>`;
+  s += `<rect class="cursor" x="${TL + count * TS + 1}" y="4" width="${TS - 2}" height="${H - 6}" rx="4"/>`;
+  for (let k = 0; k < 16; k++) s += `<text class="num${k === count ? ' cur' : ''}" x="${TL + k * TS + TS / 2}" y="21" text-anchor="middle">${k}</text>`;
+  tSignals.forEach(([name, fn, cls], i) => {
+    const yl = TTOP + i * TROW + 22, yh = yl - 18, y = b => b ? yh : yl;
+    let d;
+    if (!fn) { d = `M${TL} ${yl}`; for (let k = 0; k < 16; k++) { const x = TL + k * TS; d += `V${yh}H${x + TS / 2}V${yl}H${x + TS}`; } }
+    else { d = `M${TL} ${y(fn(0))}`; for (let k = 0; k < 16; k++) d += `V${y(fn(k))}H${TL + (k + 1) * TS}`; }
+    s += `<line class="base" x1="${TL}" y1="${yl}" x2="${TW - TR}" y2="${yl}"/>`;
+    s += `<text class="lbl" x="${TL - 12}" y="${yl - 4}" text-anchor="end">${name}</text>`;
+    s += `<path class="sig ${cls}" d="${d}"/>`;
+    s += `<text class="val ${cls}" x="${TW - TR / 2}" y="${yl - 4}" text-anchor="middle">${fn ? fn(count) : '↑'}</text>`;
+  });
+  return s;
+}
+$('timing').addEventListener('click', e => {
+  const box = e.currentTarget.getBoundingClientRect();
+  const k = Math.floor(((e.clientX - box.left) / box.width * TW - TL) / TS);
+  if (k >= 0 && k < 16) setCount(k);
+});
+$('seqBody').innerHTML = Array.from({ length: 16 }, (_, k) => {
+  const s = +(k >= 10), corr = s * 6, tot = k + corr, n = String(k).padStart(2, '0');
+  return `<tr tabindex="0" data-k="${k}"><td>${n}</td><td>${bits(k)}</td><td><span class="sbit s${s}">${s}</span></td><td>${bits(corr)}</td><td>${s}|${bits(tot & 15)}</td><td>${s}</td><td>${tot & 15}</td><td><span class="mini-disp">${n}</span></td></tr>`;
+}).join('');
+const pickRow = (body, fn) => {
+  body.addEventListener('click', e => { const tr = e.target.closest('tr'); if (tr) fn(tr); });
+  body.addEventListener('keydown', e => { const tr = e.target.closest('tr'); if (tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.stopPropagation(); fn(tr); } });
+};
+pickRow($('seqBody'), tr => setCount(+tr.dataset.k));
+const cmpRows = [...$('cmpBody').rows];
+cmpRows.forEach(tr => tr.tabIndex = 0);
+pickRow($('cmpBody'), tr => { selectMethod(cmpRows.indexOf(tr)); $('sim').scrollIntoView({ block: 'start' }); });
+function renderExtras(c, v) {
+  $('qbits').innerHTML = [3, 2, 1, 0].map(i => { const b = count >> i & 1; return `<span class="qbit${b ? ' on' : ''}"><em>Q${i}</em><i></i><b>${b}</b></span>`; }).join('');
+  $('count').style.setProperty('--pct', (count / 15 * 100) + '%');
+  $('c4pill').className = 'c4pill' + (c ? ' hi' : '');
+  $('c4pill').innerHTML = `Count ${String(count).padStart(2, '0')} · C4 <b>${c ? 'HIGH' : 'LOW'}</b>`;
+  $('timing').innerHTML = timingSVG();
+  $('seqBody').querySelectorAll('tr').forEach((tr, k) => { tr.classList.toggle('current', k === count); if (k === count) tr.setAttribute('aria-current', 'true'); else tr.removeAttribute('aria-current'); });
+  cmpRows.forEach((tr, k) => tr.classList.toggle('current', k === method));
+}
+// Auto-run speed (default 1× keeps the original 800 ms step)
+document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => {
+  speedMs = +b.dataset.speed;
+  document.querySelectorAll('[data-speed]').forEach(o => { o.classList.toggle('active', o === b); o.setAttribute('aria-pressed', String(o === b)); });
+  if (timer) { clearInterval(timer); timer = setInterval(() => setCount(count + 1), speedMs); }
+});
+$('resetSettings').onclick = () => {
+  for (const id of ['loV', 'hiV', 'vf']) { const s = $(id), d = [...s.options].find(o => o.defaultSelected); if (d) s.value = d.value; }
+  inverterChoices[method] = 'ls'; invSel.value = 'ls';
+  resistorChoices.delete(settingsKey()); restoreResistors(); render();
+};
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+  const t = e.target, tag = t.tagName, k = e.key;
+  if (tag === 'SELECT' || tag === 'TEXTAREA' || (tag === 'INPUT' && t.type !== 'range')) return;
+  if (tag === 'INPUT' && /^(Arrow|Home|End|Page)/.test(k)) return;
+  if (k === 'ArrowRight') { e.preventDefault(); setCount(count + 1); }
+  else if (k === 'ArrowLeft') { e.preventDefault(); setCount(count - 1); }
+  else if (k === ' ' && tag !== 'BUTTON' && tag !== 'A' && tag !== 'TR') { e.preventDefault(); $('auto').click(); }
+  else if (k === 'r' || k === 'R') $('reset').click();
+  else if (/^[1-5]$/.test(k)) selectMethod(+k - 1);
+  else if (k === 'z' || k === 'Z') $('zoom').click();
+});
+// Page theme
+const themeBtn = $('themeToggle');
+function applyTheme(t, save) {
+  document.documentElement.dataset.theme = t;
+  themeBtn.setAttribute('aria-pressed', String(t === 'dark'));
+  themeBtn.querySelector('span').textContent = t === 'dark' ? 'Light' : 'Dark';
+  if (save) try { localStorage.setItem('counterLabTheme', t); } catch (e) {}
+}
+applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', false);
+themeBtn.onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
+$('printBtn').onclick = () => window.print();
+// Highlight the section in view
+const navLinks = [...document.querySelectorAll('.mast nav a')];
+if ('IntersectionObserver' in window) {
+  const io = new IntersectionObserver(entries => entries.forEach(en => {
+    if (en.isIntersecting) navLinks.forEach(a => a.classList.toggle('current', a.getAttribute('href') === '#' + en.target.id));
+  }), { rootMargin: '-40% 0px -55% 0px' });
+  navLinks.forEach(a => { const el = document.querySelector(a.getAttribute('href')); if (el) io.observe(el); });
+}
+
+selectMethod(0);
+
+
+</script></body></html>
